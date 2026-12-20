@@ -1,0 +1,15 @@
+server:
+  port: 8080
+app:
+  api:
+    prefix: /api/v1
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: when-authorized
