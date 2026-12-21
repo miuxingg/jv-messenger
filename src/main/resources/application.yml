@@ -1,8 +1,23 @@
 server:
   port: 8080
+
 app:
   api:
     prefix: /api/v1
+  jwt:
+    secret: ${JWT_SECRET:change-me-to-at-least-32-bytes-secret-key-for-hmac-sha}
+    access-token-ttl: 15m
+    refresh-token-ttl: 7d
+
+spring:
+  datasource:
+    url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/jv_messenger}
+    username: ${SPRING_DATASOURCE_USERNAME:postgres}
+    password: ${SPRING_DATASOURCE_PASSWORD:postgres}
+  jpa:
+    hibernate:
+      ddl-auto: update
+
 management:
   endpoints:
     web:
