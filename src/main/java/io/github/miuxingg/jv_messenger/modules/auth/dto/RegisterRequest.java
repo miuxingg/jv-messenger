@@ -5,7 +5,7 @@ import jakarta.validation.constraints.Size;
 
 public record RegisterRequest(
     @NotBlank
-    @Size(min = 3, max = 25)
+    @Size(min = 5, max = 25)
     String username,
 
     @NotBlank

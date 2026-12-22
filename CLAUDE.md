@@ -4,33 +4,39 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 ## Project
 
-`jv-messenger` is a messenger backend in an early stage: Spring Boot 4.2 (Spring Framework 7), Java 21, Maven. The base package is `io.github.miuxingg.jv_messenger` (with an underscore, because `jv-messenger` is not a valid Java package name). The user writes and discusses in Vietnamese.
+`jv-messenger` is a messenger backend in an early stage: Spring Boot 4.2 (Spring Framework 7, Hibernate ORM 7), Java 21, Maven and PostgreSQL 17. The base package is `io.github.miuxingg.jv_messenger` (with an underscore, because `jv-messenger` is not a valid Java package name). The user writes and discusses in Vietnamese.
 
 ## Commands
 
 Use the Maven wrapper. There is no linter or formatter configured.
 
 ```bash
+docker compose up -d postgres               # local DB on :5432 (needed by spring-boot:run and the tests)
 ./mvnw spring-boot:run                      # run locally on :8080 (devtools restarts on recompile)
 ./mvnw -DskipTests package                  # build target/*.jar
 ./mvnw test                                 # all tests
 ./mvnw test -Dtest=JvMessengerApplicationTests              # one test class
 ./mvnw test -Dtest=JvMessengerApplicationTests#contextLoads # one test method
-docker compose up --build                   # app (dev image target) + Postgres 17
+docker compose up --build                   # app (dev image target) + Postgres
 DOCKER_TARGET=prod SPRING_PROFILES_ACTIVE=prod docker compose up --build
 ```
 
 ## Architecture
 
-- **Package layout:** feature code lives under `modules/<feature>/` (for example `modules/health`). Cross-cutting web components live under `shared/`, and Spring configuration lives under `config/`.
-- **API prefix:** `config/WebMvcConfig` adds the `app.api.prefix` value (`/api/v1`) to every `@RestController` under the `...jv_messenger.modules` package, using `PathMatchConfigurer.addPathPrefix`. So controllers declare only their own path (`@RequestMapping("/health")`, served at `/api/v1/health`). A controller outside `modules` gets no prefix, and nothing reports this. Actuator stays at `/actuator/**`, which matters because the prod Docker `HEALTHCHECK` calls `/actuator/health`.
+- **Package layout:** feature code lives under `modules/<feature>/` (`auth`, `users`, `health`). Each feature keeps its controller, service, entity and repository together. Cross-cutting web components live under `shared/`, and Spring configuration lives under `config/`.
+- **API prefix:** `config/WebMvcConfig` adds the `app.api.prefix` value (`/api/v1`) to every `@RestController` under the `...jv_messenger.modules` package, using `PathMatchConfigurer.addPathPrefix`. So controllers declare only their own path (`@RequestMapping("/auth")`, served at `/api/v1/auth`). A controller outside `modules` gets no prefix, and nothing reports this. Actuator stays at `/actuator/**`, which matters because the prod Docker `HEALTHCHECK` calls `/actuator/health`.
+- **Security (stateless JWT):** `config/SecurityConfig` disables CSRF and sessions. It permits `/api/v1/auth/**`, `/api/v1/health` and `/actuator/health/**`, and requires authentication for everything else. These paths are hard-coded, so they must change if `app.api.prefix` changes. `modules/auth/JwtAuthenticationFilter` runs before `UsernamePasswordAuthenticationFilter`. It reads `Authorization: Bearer <token>`, validates the token with `JwtService` (JJWT, HMAC key from `app.jwt.secret`), checks that the user still exists, and then sets the principal to the user id as a `String` (the token subject). An invalid token never throws: the filter leaves the request anonymous, because an exception thrown in a filter bypasses MVC exception handling and breaks public endpoints too.
+- **Tokens:** `AuthService` issues a short-lived access JWT (`app.jwt.access-token-ttl`) and an opaque refresh token (`app.jwt.refresh-token-ttl`). Only the SHA-256 hash of the refresh token is stored, in `refresh_token.token_hash`. Passwords are hashed with BCrypt.
+- **Database and migrations:** Flyway owns the schema. Migrations live in `src/main/resources/db/migration` as `V<n>__<description>.sql`, and `spring.jpa.hibernate.ddl-auto` is `validate`. Every entity change that affects a table needs a new migration file in the same commit. Never edit a migration that has already been applied; add a new version instead. To draft the SQL for a change, run the app with `--spring.flyway.enabled=false --spring.jpa.hibernate.ddl-auto=none --spring.jpa.properties.jakarta.persistence.schema-generation.scripts.action=update --spring.jpa.properties.jakarta.persistence.schema-generation.scripts.create-target=target/migration-draft.sql`. Use `create` instead of `update` to get the full schema. The draft only covers additions (no drops, renames or type changes), so review it before copying it into a migration.
 - **Request logging:** `shared/HttpAccessLogFilter` runs once per request at high precedence. It takes `X-Request-Id` from the request or generates a UUID, puts it in the SLF4J MDC under the key `requestId`, echoes it in the response header, and logs method, path, status, duration and client IP (from `X-Forwarded-For` when present). It logs at error for 5xx, warn for 4xx and info otherwise. The MDC is thread-bound, so work moved to other threads (`@Async`, executors) must copy the MDC context.
-- **Configuration:** settings are in `src/main/resources/application.yml`. `application.properties` still holds `spring.application.name`, and `.properties` wins over `.yml` for duplicate keys. App-specific settings go under `app.*` (`app.api.prefix`, `app.jwt.secret`, `app.jwt.access-token-ttl`, `app.jwt.refresh-token-ttl`), not under `server.*`. The Docker images set the profiles `dev` and `prod`, but there are no `application-{profile}.yml` files yet.
+- **Configuration:** settings are in `src/main/resources/application.yml`. `application.properties` still holds `spring.application.name`, and `.properties` wins over `.yml` for duplicate keys. App-specific settings go under `app.*`, are bound to records such as `config/JwtProperties` with `@ConfigurationProperties`, and are registered by `@ConfigurationPropertiesScan` on the main class. The datasource URL and credentials default to the local Docker Postgres and can be overridden with `SPRING_DATASOURCE_*`. The Docker images set the profiles `dev` and `prod`, but there are no `application-{profile}.yml` files yet.
 - **Docker:** the `Dockerfile` has several stages. `builder` caches `~/.m2`. `extractor` splits the jar into Spring Boot layers. `dev` is a JDK image that exposes 8080 and 5005, but JDWP is not wired into `JAVA_OPTS`. `prod` is a non-root JRE Alpine image that uses ZGC and has a healthcheck. `docker-compose.yaml` passes `SPRING_DATASOURCE_*` to the app and makes it wait for Postgres to report healthy.
 
-## Current state (work in progress)
+## Known issues
 
-- `spring-boot-starter-data-jpa` is enabled, but there is no PostgreSQL driver in `pom.xml` and no `spring.datasource` config outside docker-compose. Startup fails until both are added.
-- `spring-boot-starter-security` and JJWT 0.12.6 have been added, but there is no `SecurityFilterChain` yet. Spring Security's defaults (HTTP Basic with a generated password) therefore protect every endpoint, including `/api/v1/health`.
+- `"/error"` is not in the permitted paths. Spring forwards failed requests there, so any 4xx or 5xx (including 404 on an unknown route) is returned as 403. Unauthenticated requests also get 403 instead of 401, because no `authenticationEntryPoint` is configured.
+- `RefreshTokenEntity.id` is a `String` (`VARCHAR(255)` in V1), while `RefreshTokenRepository` declares the id type as `UUID`. Changing the field to `UUID` needs a new migration.
+- `RegisterRequest` has no Bean Validation constraints, so `@Valid` on the register endpoint checks nothing. `AuthService.register` throws `IllegalArgumentException` for a duplicate username, which becomes a 500 because there is no `@RestControllerAdvice` yet. It also checks duplicates against the lowercased, trimmed username but saves the raw value.
+- `JwtAuthenticationFilter` is a `@Component`, so Spring Boot also registers it as a servlet filter. `OncePerRequestFilter` keeps it from running twice.
 - `pom.xml` declares both `spring-boot-starter-web` and `spring-boot-starter-webmvc`. In Boot 4 these overlap.
 - The controller class name `HeathController` is a typo.

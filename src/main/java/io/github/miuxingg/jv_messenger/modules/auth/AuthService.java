@@ -11,9 +11,13 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import io.github.miuxingg.jv_messenger.config.JwtProperties;
+import io.github.miuxingg.jv_messenger.modules.auth.dto.LoginRequest;
+import io.github.miuxingg.jv_messenger.modules.auth.dto.RefreshTokenRepository;
 import io.github.miuxingg.jv_messenger.modules.auth.dto.RegisterRequest;
 import io.github.miuxingg.jv_messenger.modules.users.UserEntity;
 import io.github.miuxingg.jv_messenger.modules.users.UserRepository;
+import io.github.miuxingg.jv_messenger.shared.exception.AppException;
+import io.github.miuxingg.jv_messenger.shared.exception.ErrorCode;
 
 @Service
 public class AuthService {
@@ -39,10 +43,20 @@ public class AuthService {
     @Transactional
     public TokenResponse register(RegisterRequest req){
         if(userRepository.existsByUsername(req.username().toLowerCase().trim())){
-            throw new IllegalArgumentException("Email already exists");
+            throw new AppException(ErrorCode.USERNAME_TAKEN);                       
         }
         UserEntity user = userRepository.save(new UserEntity(req.username().toLowerCase().trim(), passwordEncoder.encode(req.password()), "user"));
         return issueTokens(user);
+    }
+
+    @Transactional
+    public TokenResponse login(LoginRequest req) {
+        UserEntity user = userRepository.findByUsername(req.username().toLowerCase().trim())
+                        .filter(u -> passwordEncoder.matches(req.password(),u.getPassword()))
+                        .orElseThrow(() -> new AppException(ErrorCode.INVALID_CREDENTIALS));
+        
+        return  issueTokens(user);
+
     }
 
     private TokenResponse issueTokens(UserEntity user){

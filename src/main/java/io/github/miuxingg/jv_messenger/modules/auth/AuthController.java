@@ -7,6 +7,7 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
+import io.github.miuxingg.jv_messenger.modules.auth.dto.LoginRequest;
 import io.github.miuxingg.jv_messenger.modules.auth.dto.RegisterRequest;
 import jakarta.validation.Valid;
 
@@ -22,5 +23,11 @@ public class AuthController {
     @PostMapping("/register")
     public ResponseEntity<TokenResponse> register(@Valid @RequestBody RegisterRequest req){
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(req));
+    }
+
+    @PostMapping("/login") 
+    public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest req){
+        return ResponseEntity.status(HttpStatus.CREATED).body(authService.login(req));
+
     }
 }

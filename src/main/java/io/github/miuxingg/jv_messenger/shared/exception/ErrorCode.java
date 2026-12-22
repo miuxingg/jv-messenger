@@ -1,0 +1,47 @@
+package io.github.miuxingg.jv_messenger.shared.exception;
+
+import org.springframework.http.HttpStatus;
+
+public enum ErrorCode {
+    // Common
+    VALIDATION_FAILED(HttpStatus.BAD_REQUEST, "COMMON_400", "Validation failed"),
+    BAD_REQUEST(HttpStatus.BAD_REQUEST, "COMMON_400_1", "Bad request"),
+    UNAUTHENTICATED(HttpStatus.UNAUTHORIZED, "COMMON_401", "Authentication required"),
+    ACCESS_DENIED(HttpStatus.FORBIDDEN, "COMMON_403", "Access denied"),
+    RESOURCE_NOT_FOUND(HttpStatus.NOT_FOUND, "COMMON_404", "Resource not found"),
+    METHOD_NOT_ALLOWED(HttpStatus.METHOD_NOT_ALLOWED, "COMMON_405", "Method not allowed"),
+    INTERNAL_ERROR(HttpStatus.INTERNAL_SERVER_ERROR, "COMMON_500", "Internal server error"),
+
+    // Auth
+    INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "AUTH_001", "Invalid username or password"),
+    USERNAME_TAKEN(HttpStatus.CONFLICT, "AUTH_002", "Username already exists"),
+
+    // User
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER_001", "User not found");
+
+    private final HttpStatus status;
+    private final String code;
+    private final String message;
+
+    ErrorCode(HttpStatus status, String code, String message) {
+        this.status = status;
+        this.code = code;
+        this.message = message;
+    }
+
+    public HttpStatus getStatus() { return status; }
+    public String getCode() { return code; }
+    public String getMessage() { return message; }
+
+    /** Dùng cho lỗi có sẵn của Spring (route không tồn tại, sai method, JSON sai...). */
+    public static ErrorCode fromStatus(int status) {
+        return switch (status) {
+            case 400 -> BAD_REQUEST;
+            case 401 -> UNAUTHENTICATED;
+            case 403 -> ACCESS_DENIED;
+            case 404 -> RESOURCE_NOT_FOUND;
+            case 405 -> METHOD_NOT_ALLOWED;
+            default -> INTERNAL_ERROR;
+        };
+    }
+}
