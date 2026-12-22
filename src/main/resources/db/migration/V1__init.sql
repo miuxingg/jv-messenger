@@ -5,7 +5,7 @@ CREATE TABLE users (
     id          UUID                        NOT NULL,
     username    VARCHAR(25)                 NOT NULL,
     password    VARCHAR(255)                NOT NULL,
-    role        VARCHAR(10)                 NOT NULL,
+    name        VARCHAR(50)                 NOT NULL,
     created_at  TIMESTAMP(6) WITH TIME ZONE NOT NULL,
     CONSTRAINT pk_users PRIMARY KEY (id),
     CONSTRAINT uk_users_username UNIQUE (username)

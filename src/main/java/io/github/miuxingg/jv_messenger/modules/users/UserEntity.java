@@ -25,8 +25,8 @@ public class UserEntity {
     @Column(nullable = false)
     private  String password;
 
-    @Column(nullable = false, length = 10)
-    private String role;
+    @Column(nullable = false, length = 50)
+    private String name;
 
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
@@ -34,18 +34,18 @@ public class UserEntity {
 
     protected UserEntity(){}
 
-    public UserEntity(String username, String password, String role){
+    public UserEntity(String username, String password, String name){
         this.username = username;
         this.password = password;
-        this.role = role;
+        this.name = name;
     }
 
     public UUID getId() {return id; }
     public String getPassword() {
         return password;
     }
-    public String getRole() {
-        return role;
+    public String getName() {
+        return name;
     }
     public String getUsername() {
         return username;

@@ -6,7 +6,7 @@ app:
     prefix: /api/v1
   jwt:
     secret: ${JWT_SECRET:change-me-to-at-least-32-bytes-secret-key-for-hmac-sha}
-    access-token-ttl: 15m
+    access-token-ttl: 7d #15m
     refresh-token-ttl: 7d
 
 spring:
@@ -16,7 +16,7 @@ spring:
     password: ${SPRING_DATASOURCE_PASSWORD:postgres}
   jpa:
     hibernate:
-      ddl-auto: validate   # schema is owned by Flyway (src/main/resources/db/migration)
+      ddl-auto: validate # schema is owned by Flyway (src/main/resources/db/migration)
 
 management:
   endpoints:

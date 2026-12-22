@@ -10,6 +10,9 @@ public record RegisterRequest(
 
     @NotBlank
     @Size(min = 5, max = 50)
-    String password) {
-    
-}
+    String password,
+
+    @NotBlank
+    @Size(min = 5, max = 25)
+    String name
+){}
