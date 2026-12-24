@@ -7,6 +7,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,6 +25,7 @@ import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationEn
 import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationMemberEntity;
 import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationMemberId;
 import io.github.miuxingg.jv_messenger.modules.messenger.entities.MessageEntity;
+import io.github.miuxingg.jv_messenger.modules.service.dto.CreatedEvent;
 import io.github.miuxingg.jv_messenger.modules.users.UserEntity;
 import io.github.miuxingg.jv_messenger.modules.users.UserRepository;
 import io.github.miuxingg.jv_messenger.shared.exception.AppException;
@@ -37,6 +39,7 @@ public class MessageService {
     private final MessageRepository messageRepository;
     private final ConversationMemberRepository conversationMemberRepository;
     private final UserRepository userRepository;
+    private final ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public MessageResponse send(UUID userId, UUID conversationId, SendMessageRequest req) {
@@ -71,22 +74,26 @@ public class MessageService {
     }
 
     @Transactional
-    public MessageResponse edit(UUID userId, UUID conversationId, UUID messageId, EditMessageRequest req) {
+    public MessageResponse editMessage(UUID userId, UUID conversationId, UUID messageId, EditMessageRequest req) {
         MessageEntity message = lockOwnText(userId, conversationId, messageId);
         if (message.getDeletedAt() != null) {
             throw new AppException(ErrorCode.MESSAGE_NOT_FOUND);
         }
         if (!message.getContent().equals(req.content())) {
             message.edit(req.content(), Instant.now());
+
+            publishToMembers(conversationId, "message:updated", MessageResponse.from(message));
         }
         return MessageResponse.from(message);
     }
 
     @Transactional
-    public void delete(UUID userId, UUID conversationId, UUID messageId) {
+    public void deleteMessage(UUID userId, UUID conversationId, UUID messageId) {
         MessageEntity message = lockOwnText(userId, conversationId, messageId);
         if (message.getDeletedAt() == null) { // xóa lần nữa thì bỏ qua
             message.delete(Instant.now());
+
+            publishToMembers(conversationId, "message:deleted", MessageResponse.from(message));
         }
     }
 
@@ -120,6 +127,14 @@ public class MessageService {
         return message;
     }
 
+    // Gửi event tới mọi thành viên còn trong hội thoại
+    private void publishToMembers(UUID conversationId, String event, MessageResponse data) {
+        List<String> rooms = conversationMemberRepository.findActiveMembers(List.of(conversationId)).stream()
+                .map(m -> "user:" + m.getId().getUserId())
+                .toList();
+        eventPublisher.publishEvent(new CreatedEvent<>(rooms, event, data));
+    }
+
     private void requireMember(UUID userId, UUID conversationId) {
         if (!conversationMemberRepository.existsByIdAndLeftAtIsNull(new ConversationMemberId(userId, conversationId))) {
             throw new AppException(ErrorCode.CONVERSATION_NOT_FOUND);
@@ -150,7 +165,12 @@ public class MessageService {
         MessageEntity message = messageRepository.saveAndFlush(
                 MessageEntity.text(conversation, member.getUser(), seq, req.clientMessageId(), req.content(), replyTo));
         member.markRead(seq);
-        return MessageResponse.from(message);
+
+        MessageResponse response = MessageResponse.from(message);
+
+        // Gửi vào socket
+        publishToMembers(conversationId, "message:created", response);
+        return response;
     }
 
     @Transactional(readOnly = true)

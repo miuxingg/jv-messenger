@@ -8,6 +8,9 @@ app:
     secret: ${JWT_SECRET:change-me-to-at-least-32-bytes-secret-key-for-hmac-sha}
     access-token-ttl: 7d #15m
     refresh-token-ttl: 7d
+  socket:
+    port: 9092
+    origin: "*" 
 
 spring:
   datasource:

@@ -57,20 +57,20 @@ public class MessageController {
     }
 
     @PatchMapping("/{conversationId}/messages/{messageId}")
-    public ResponseEntity<MessageResponse> edit(
+    public ResponseEntity<MessageResponse> editMessage(
             @AuthenticationPrincipal String userId,
             @PathVariable UUID conversationId,
             @PathVariable UUID messageId,
             @Valid @RequestBody EditMessageRequest req) {
-        return ResponseEntity.ok(messageService.edit(UUID.fromString(userId), conversationId, messageId, req));
+        return ResponseEntity.ok(messageService.editMessage(UUID.fromString(userId), conversationId, messageId, req));
     }
 
     @DeleteMapping("/{conversationId}/messages/{messageId}")
-    public ResponseEntity<Void> delete(
+    public ResponseEntity<Void> deleteMessage(
             @AuthenticationPrincipal String userId,
             @PathVariable UUID conversationId,
             @PathVariable UUID messageId) {
-        messageService.delete(UUID.fromString(userId), conversationId, messageId);
+        messageService.deleteMessage(UUID.fromString(userId), conversationId, messageId);
         return ResponseEntity.noContent().build();
     }
 
