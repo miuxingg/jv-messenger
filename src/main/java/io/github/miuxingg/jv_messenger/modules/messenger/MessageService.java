@@ -1,0 +1,182 @@
+package io.github.miuxingg.jv_messenger.modules.messenger;
+
+import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import org.springframework.data.domain.Limit;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import io.github.miuxingg.jv_messenger.modules.messenger.constants.MemberRole;
+import io.github.miuxingg.jv_messenger.modules.messenger.constants.MessageType;
+import io.github.miuxingg.jv_messenger.modules.messenger.dto.EditMessageRequest;
+import io.github.miuxingg.jv_messenger.modules.messenger.dto.FindMessageRequest;
+import io.github.miuxingg.jv_messenger.modules.messenger.dto.MessagePageResponse;
+import io.github.miuxingg.jv_messenger.modules.messenger.dto.MessageResponse;
+import io.github.miuxingg.jv_messenger.modules.messenger.dto.SearchMessageRequest;
+import io.github.miuxingg.jv_messenger.modules.messenger.dto.SendDirectMessageRequest;
+import io.github.miuxingg.jv_messenger.modules.messenger.dto.SendMessageRequest;
+import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationEntity;
+import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationMemberEntity;
+import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationMemberId;
+import io.github.miuxingg.jv_messenger.modules.messenger.entities.MessageEntity;
+import io.github.miuxingg.jv_messenger.modules.users.UserEntity;
+import io.github.miuxingg.jv_messenger.modules.users.UserRepository;
+import io.github.miuxingg.jv_messenger.shared.exception.AppException;
+import io.github.miuxingg.jv_messenger.shared.exception.ErrorCode;
+import lombok.RequiredArgsConstructor;
+
+@Service
+@RequiredArgsConstructor
+public class MessageService {
+    private final ConversationRepository conversationRepository;
+    private final MessageRepository messageRepository;
+    private final ConversationMemberRepository conversationMemberRepository;
+    private final UserRepository userRepository;
+
+    @Transactional
+    public MessageResponse send(UUID userId, UUID conversationId, SendMessageRequest req) {
+        ConversationEntity conversation = conversationRepository.findByIdForUpdate(conversationId)
+                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_FOUND));
+        return saveText(conversation, userId, req);
+    }
+
+    @Transactional
+    public MessageResponse sendDirect(UUID userId, SendDirectMessageRequest req) {
+        if (userId.equals(req.recipientId())) {
+            throw new AppException(ErrorCode.BAD_REQUEST, "Cannot send a message to yourself");
+        }
+
+        UserEntity recipient = userRepository.findById(req.recipientId())
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_FOUND));
+
+        String directKey = ConversationEntity.directKey(userId, req.recipientId());
+        int inserted = conversationRepository.insertDirectIfAbsent(UUID.randomUUID(), directKey, userId);
+        ConversationEntity conversation = conversationRepository.findByDirectKeyForUpdate(directKey)
+                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_FOUND));
+
+        if (inserted == 1) {
+            UserEntity sender = userRepository.getReferenceById(userId);
+            conversationMemberRepository.saveAll(List.of(
+                    new ConversationMemberEntity(sender, conversation, MemberRole.MEMBER),
+                    new ConversationMemberEntity(recipient, conversation, MemberRole.MEMBER)));
+        }
+
+        return saveText(conversation, userId,
+                new SendMessageRequest(req.clientMessageId(), req.content(), null));
+    }
+
+    @Transactional
+    public MessageResponse edit(UUID userId, UUID conversationId, UUID messageId, EditMessageRequest req) {
+        MessageEntity message = lockOwnText(userId, conversationId, messageId);
+        if (message.getDeletedAt() != null) {
+            throw new AppException(ErrorCode.MESSAGE_NOT_FOUND);
+        }
+        if (!message.getContent().equals(req.content())) {
+            message.edit(req.content(), Instant.now());
+        }
+        return MessageResponse.from(message);
+    }
+
+    @Transactional
+    public void delete(UUID userId, UUID conversationId, UUID messageId) {
+        MessageEntity message = lockOwnText(userId, conversationId, messageId);
+        if (message.getDeletedAt() == null) { // xóa lần nữa thì bỏ qua
+            message.delete(Instant.now());
+        }
+    }
+
+    @Transactional(readOnly = true)
+    public MessagePageResponse search(UUID userId, UUID conversationId, SearchMessageRequest req) {
+        requireMember(userId, conversationId);
+
+        List<UUID> ids = messageRepository.searchIds(conversationId, req.q(), req.beforeSeq(), req.limit() + 1);
+        boolean hasMore = ids.size() > req.limit();
+        List<UUID> pageIds = hasMore ? ids.subList(0, req.limit()) : ids;
+        if (pageIds.isEmpty()) {
+            return new MessagePageResponse(List.of(), false);
+        }
+        List<MessageResponse> items = messageRepository.findAllWithSender(pageIds).stream()
+                .map(MessageResponse::from)
+                .toList();
+        return new MessagePageResponse(items, hasMore);
+    }
+
+    // Khóa tin nhắn, và chỉ cho người gửi thay đổi tin TEXT của mình
+    private MessageEntity lockOwnText(UUID userId, UUID conversationId, UUID messageId) {
+        requireMember(userId, conversationId);
+        MessageEntity message = messageRepository.findForUpdate(messageId, conversationId)
+                .orElseThrow(() -> new AppException(ErrorCode.MESSAGE_NOT_FOUND));
+        if (message.getType() != MessageType.TEXT) {
+            throw new AppException(ErrorCode.BAD_REQUEST, "System messages cannot be changed");
+        }
+        if (!message.getSender().getId().equals(userId)) {
+            throw new AppException(ErrorCode.NOT_MESSAGE_SENDER);
+        }
+        return message;
+    }
+
+    private void requireMember(UUID userId, UUID conversationId) {
+        if (!conversationMemberRepository.existsByIdAndLeftAtIsNull(new ConversationMemberId(userId, conversationId))) {
+            throw new AppException(ErrorCode.CONVERSATION_NOT_FOUND);
+        }
+    }
+
+    private MessageResponse saveText(ConversationEntity conversation, UUID userId, SendMessageRequest req) {
+        UUID conversationId = conversation.getId();
+        ConversationMemberEntity member = conversationMemberRepository
+                .findByIdAndLeftAtIsNull(new ConversationMemberId(userId, conversationId))
+                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_FOUND));
+        // Check tin nhắn đã được gửi
+        Optional<MessageEntity> exsitingMessage = messageRepository.findBySenderIdAndClientMessageId(userId,
+                req.clientMessageId());
+        if (exsitingMessage.isPresent()) {
+            if (!exsitingMessage.get().getConversation().getId().equals(conversationId)) {
+                throw new AppException(ErrorCode.BAD_REQUEST, "messageId already used");
+            }
+            return MessageResponse.from(exsitingMessage.get());
+        }
+
+        MessageEntity replyTo = null;
+        if (req.replyToId() != null) {
+            replyTo = messageRepository.findByIdAndConversationIdAndDeletedAtIsNull(req.replyToId(), conversationId)
+                    .orElseThrow(() -> new AppException(ErrorCode.REPLY_MESSAGE_NOT_FOUND));
+        }
+        long seq = conversation.nextSeq(Instant.now());
+        MessageEntity message = messageRepository.saveAndFlush(
+                MessageEntity.text(conversation, member.getUser(), seq, req.clientMessageId(), req.content(), replyTo));
+        member.markRead(seq);
+        return MessageResponse.from(message);
+    }
+
+    @Transactional(readOnly = true)
+    public MessagePageResponse findListMessage(UUID userId, UUID conversationId, FindMessageRequest req) {
+        if (req.beforeSeq() != null && req.afterSeq() != null) {
+            throw new AppException(ErrorCode.BAD_REQUEST, "Use either beforeSeq or afterSeq");
+        }
+
+        if (!conversationMemberRepository.existsByIdAndLeftAtIsNull(new ConversationMemberId(userId, conversationId))) {
+            throw new AppException(ErrorCode.CONVERSATION_NOT_FOUND);
+        }
+
+        Limit limit = Limit.of(req.limit() + 1);
+        boolean forward = req.afterSeq() != null;
+        List<MessageEntity> found;
+        if (forward) {
+            found = messageRepository.findAfter(conversationId, req.afterSeq(), limit);
+        } else {
+            long beforeSeq = req.beforeSeq() == null ? Long.MAX_VALUE : req.beforeSeq();
+            found = messageRepository.findBefore(conversationId, beforeSeq, limit);
+        }
+        boolean hasMore = found.size() > req.limit();
+        List<MessageEntity> page = new ArrayList<>(hasMore ? found.subList(0, req.limit()) : found);
+        if (!forward) {
+            Collections.reverse(page);
+        }
+        return new MessagePageResponse(page.stream().map(MessageResponse::from).toList(), hasMore);
+    }
+}

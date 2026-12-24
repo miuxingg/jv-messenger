@@ -17,7 +17,14 @@ public enum ErrorCode {
     USERNAME_TAKEN(HttpStatus.CONFLICT, "AUTH_002", "Username already exists"),
 
     // User
-    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER_001", "User not found");
+    USER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER_001", "User not found"),
+
+    // Conversation
+    CONVERSATION_NOT_FOUND(HttpStatus.NOT_FOUND, "MSG_001", "Conversation not found"),
+    REPLY_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "MSG_002", "Replied message not found"),
+    NOT_A_GROUP(HttpStatus.BAD_REQUEST, "MSG_003", "Conversation is not a group"),
+    MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "MSG_004", "Message not found"),
+    NOT_MESSAGE_SENDER(HttpStatus.FORBIDDEN, "MSG_005", "Only the sender can change this message");
 
     private final HttpStatus status;
     private final String code;
@@ -29,11 +36,22 @@ public enum ErrorCode {
         this.message = message;
     }
 
-    public HttpStatus getStatus() { return status; }
-    public String getCode() { return code; }
-    public String getMessage() { return message; }
+    public HttpStatus getStatus() {
+        return status;
+    }
 
-    /** Dùng cho lỗi có sẵn của Spring (route không tồn tại, sai method, JSON sai...). */
+    public String getCode() {
+        return code;
+    }
+
+    public String getMessage() {
+        return message;
+    }
+
+    /**
+     * Dùng cho lỗi có sẵn của Spring (route không tồn tại, sai method, JSON
+     * sai...).
+     */
     public static ErrorCode fromStatus(int status) {
         return switch (status) {
             case 400 -> BAD_REQUEST;

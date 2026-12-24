@@ -16,7 +16,6 @@ import jakarta.persistence.Table;
 @Entity
 @Table(name = "refresh_token")
 public class RefreshTokenEntity {
-    
     @Id
     @GeneratedValue(strategy = GenerationType.UUID)
     String id;
