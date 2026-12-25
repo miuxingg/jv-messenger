@@ -12,12 +12,27 @@ app:
     port: 9092
     origin: "*" 
 
+  storage: # Cloudflare R2, xem .env.example
+    endpoint: ${R2_ENDPOINT:}
+    bucket: ${R2_BUCKET:}
+    access-key: ${R2_ACCESS_KEY:}
+    secret-key: ${R2_SECRET_KEY:}
+    upload-url-ttl: 10m
+    download-url-ttl: 10m
+  attachment:
+    max-image-size: 10MB
+    max-file-size: 25MB
+    unused-ttl: 24h # xóa file không được gửi sau thời gian này
+
 spring:
+  config:
+    import: optional:file:.env[.properties] # khóa R2 khi chạy local, không commit
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/jv_messenger}
     username: ${SPRING_DATASOURCE_USERNAME:postgres}
     password: ${SPRING_DATASOURCE_PASSWORD:postgres}
   jpa:
+    open-in-view: false # không giữ kết nối DB trong lúc chờ R2
     hibernate:
       ddl-auto: validate # schema is owned by Flyway (src/main/resources/db/migration)
 

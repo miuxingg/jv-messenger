@@ -2,8 +2,6 @@ package io.github.miuxingg.jv_messenger.modules.messenger.entities;
 
 import java.time.Instant;
 
-import org.hibernate.annotations.CreationTimestamp;
-
 import io.github.miuxingg.jv_messenger.modules.messenger.constants.MemberRole;
 import io.github.miuxingg.jv_messenger.modules.users.UserEntity;
 import jakarta.persistence.Column;

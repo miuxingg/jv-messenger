@@ -123,6 +123,19 @@
 			<artifactId>netty-socketio</artifactId>
 			<version>2.0.14</version>
 		</dependency>
+		<!-- Lưu file trên Cloudflare R2 (tương thích S3) -->
+		<dependency>
+			<groupId>software.amazon.awssdk</groupId>
+			<artifactId>s3</artifactId>
+			<version>2.61.7</version>
+			<exclusions>
+				<!-- Chỉ dùng client đồng bộ -->
+				<exclusion>
+					<groupId>software.amazon.awssdk</groupId>
+					<artifactId>netty-nio-client</artifactId>
+				</exclusion>
+			</exclusions>
+		</dependency>
 		<!-- Thư viện dùng Jackson 2, cần module này để đọc Instant -->
 		<dependency>
 			<groupId>com.fasterxml.jackson.datatype</groupId>

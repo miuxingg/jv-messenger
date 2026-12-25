@@ -22,7 +22,6 @@ import io.github.miuxingg.jv_messenger.modules.messenger.dto.MessageResponse;
 import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationEntity;
 import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationMemberEntity;
 import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationMemberId;
-import io.github.miuxingg.jv_messenger.modules.messenger.entities.MessageEntity;
 import io.github.miuxingg.jv_messenger.modules.users.UserEntity;
 import io.github.miuxingg.jv_messenger.modules.users.UserRepository;
 import io.github.miuxingg.jv_messenger.modules.users.dto.UserResponse;
@@ -36,6 +35,7 @@ public class ConversationService {
     private final ConversationMemberRepository conversationMemberRepository;
     private final MessageRepository messageRepository;
     private final UserRepository userRepository;
+    private final MessageMapper messageMapper;
 
     @Transactional(readOnly = true)
     public DirectConversationResponse findDirect(UUID userId, UUID otherUserId) {
@@ -77,7 +77,7 @@ public class ConversationService {
         return new ConversationDetailResponse(toResponses(userId, List.of(mine)).getFirst(), members);
     }
 
-    // Tải tin cuối và thành viên của mọi hội thoại trong 2 query, tránh N+1
+    // Tải tin cuối, file đính kèm và thành viên của mọi hội thoại trong 3 query, tránh N+1
     private List<ConversationResponse> toResponses(UUID userId, List<ConversationMemberEntity> mine) {
         if (mine.isEmpty()) {
             return List.of();
@@ -86,8 +86,9 @@ public class ConversationService {
         List<UUID> ids = mine.stream().map(m -> m.getConversation().getId()).toList();
 
         // Function.identity() giữ nguyên phần tử (giống m => m trong js)
-        Map<UUID, MessageEntity> lastMessages = messageRepository.findLastMessages(ids).stream()
-                .collect(Collectors.toMap(m -> m.getConversation().getId(), Function.identity()));
+        Map<UUID, MessageResponse> lastMessages = messageMapper
+                .toResponses(messageRepository.findLastMessages(ids)).stream()
+                .collect(Collectors.toMap(MessageResponse::conversationId, Function.identity()));
 
         Map<UUID, List<UserEntity>> others = conversationMemberRepository.findActiveMembers(ids).stream()
                 .filter(m -> !m.getId().getUserId().equals(userId))
@@ -96,7 +97,7 @@ public class ConversationService {
 
         return mine.stream().map(member -> {
             ConversationEntity c = member.getConversation();
-            MessageEntity last = lastMessages.get(c.getId());
+            MessageResponse last = lastMessages.get(c.getId());
             List<UserEntity> otherUsers = others.getOrDefault(c.getId(), List.of());
             boolean direct = c.getType() == ConversationType.DIRECT;
             Instant lastActivityAt = c.getLastMessageAt() != null ? c.getLastMessageAt() : c.getCreatedAt();
@@ -108,7 +109,7 @@ public class ConversationService {
                     otherUsers.stream().limit(3).map(UserResponse::from).toList(),
                     otherUsers.size() + 1,
                     direct && !otherUsers.isEmpty() ? UserResponse.from(otherUsers.getFirst()) : null,
-                    last == null ? null : MessageResponse.from(last),
+                    last,
                     member.getLastReadSeq(),
                     c.getLastSeq() - member.getLastReadSeq(),
                     lastActivityAt);

@@ -11,9 +11,9 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @RequestMapping("/health")
 public class HealthController {
-    
+
     @GetMapping
-    public ResponseEntity check() {
+    public ResponseEntity<?> check() {
         return ResponseEntity.ok(Map.of("status", "UP",
                 "timestamp", Instant.now().toString()));
     }

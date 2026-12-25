@@ -4,6 +4,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -12,6 +13,7 @@ import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.miuxingg.jv_messenger.modules.attachments.AttachmentService;
 import io.github.miuxingg.jv_messenger.modules.messenger.constants.MemberRole;
 import io.github.miuxingg.jv_messenger.modules.messenger.constants.MessageType;
 import io.github.miuxingg.jv_messenger.modules.messenger.dto.EditMessageRequest;
@@ -40,6 +42,8 @@ public class MessageService {
     private final ConversationMemberRepository conversationMemberRepository;
     private final UserRepository userRepository;
     private final ApplicationEventPublisher eventPublisher;
+    private final AttachmentService attachmentService;
+    private final MessageMapper messageMapper;
 
     @Transactional
     public MessageResponse send(UUID userId, UUID conversationId, SendMessageRequest req) {
@@ -70,7 +74,7 @@ public class MessageService {
         }
 
         return saveText(conversation, userId,
-                new SendMessageRequest(req.clientMessageId(), req.content(), null));
+                new SendMessageRequest(req.clientMessageId(), req.content(), null, req.attachmentIds()));
     }
 
     @Transactional
@@ -79,12 +83,12 @@ public class MessageService {
         if (message.getDeletedAt() != null) {
             throw new AppException(ErrorCode.MESSAGE_NOT_FOUND);
         }
-        if (!message.getContent().equals(req.content())) {
+        if (!Objects.equals(message.getContent(), req.content())) {
             message.edit(req.content(), Instant.now());
 
-            publishToMembers(conversationId, "message:updated", MessageResponse.from(message));
+            publishToMembers(conversationId, "message:updated", messageMapper.toResponse(message));
         }
-        return MessageResponse.from(message);
+        return messageMapper.toResponse(message);
     }
 
     @Transactional
@@ -92,8 +96,9 @@ public class MessageService {
         MessageEntity message = lockOwnText(userId, conversationId, messageId);
         if (message.getDeletedAt() == null) { // xóa lần nữa thì bỏ qua
             message.delete(Instant.now());
+            attachmentService.detachFromMessage(messageId);
 
-            publishToMembers(conversationId, "message:deleted", MessageResponse.from(message));
+            publishToMembers(conversationId, "message:deleted", messageMapper.toResponse(message));
         }
     }
 
@@ -107,9 +112,7 @@ public class MessageService {
         if (pageIds.isEmpty()) {
             return new MessagePageResponse(List.of(), false);
         }
-        List<MessageResponse> items = messageRepository.findAllWithSender(pageIds).stream()
-                .map(MessageResponse::from)
-                .toList();
+        List<MessageResponse> items = messageMapper.toResponses(messageRepository.findAllWithSender(pageIds));
         return new MessagePageResponse(items, hasMore);
     }
 
@@ -153,7 +156,13 @@ public class MessageService {
             if (!exsitingMessage.get().getConversation().getId().equals(conversationId)) {
                 throw new AppException(ErrorCode.BAD_REQUEST, "messageId already used");
             }
-            return MessageResponse.from(exsitingMessage.get());
+            return messageMapper.toResponse(exsitingMessage.get());
+        }
+
+        List<UUID> attachmentIds = req.attachmentIds() == null ? List.of() : req.attachmentIds();
+        String content = req.content() == null || req.content().isBlank() ? null : req.content();
+        if (content == null && attachmentIds.isEmpty()) {
+            throw new AppException(ErrorCode.VALIDATION_FAILED, "content or attachmentIds is required");
         }
 
         MessageEntity replyTo = null;
@@ -163,10 +172,13 @@ public class MessageService {
         }
         long seq = conversation.nextSeq(Instant.now());
         MessageEntity message = messageRepository.saveAndFlush(
-                MessageEntity.text(conversation, member.getUser(), seq, req.clientMessageId(), req.content(), replyTo));
+                MessageEntity.text(conversation, member.getUser(), seq, req.clientMessageId(), content, replyTo));
+        if (!attachmentIds.isEmpty()) {
+            attachmentService.attachToMessage(userId, message, attachmentIds);
+        }
         member.markRead(seq);
 
-        MessageResponse response = MessageResponse.from(message);
+        MessageResponse response = messageMapper.toResponse(message);
 
         // Gửi vào socket
         publishToMembers(conversationId, "message:created", response);
@@ -197,6 +209,6 @@ public class MessageService {
         if (!forward) {
             Collections.reverse(page);
         }
-        return new MessagePageResponse(page.stream().map(MessageResponse::from).toList(), hasMore);
+        return new MessagePageResponse(messageMapper.toResponses(page), hasMore);
     }
 }

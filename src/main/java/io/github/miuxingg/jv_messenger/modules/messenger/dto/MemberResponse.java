@@ -6,9 +6,10 @@ import java.util.UUID;
 import io.github.miuxingg.jv_messenger.modules.messenger.constants.MemberRole;
 import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationMemberEntity;
 
-public record MemberResponse(UUID userId, String name, MemberRole role, Instant joinedAt) {
+public record MemberResponse(UUID userId, String name, String avatar, MemberRole role, Instant joinedAt) {
 
     public static MemberResponse from(ConversationMemberEntity m) {
-        return new MemberResponse(m.getId().getUserId(), m.getUser().getName(), m.getRole(), m.getJoinedAt());
+        return new MemberResponse(m.getId().getUserId(), m.getUser().getName(), m.getUser().getAvatar(),
+                m.getRole(), m.getJoinedAt());
     }
 }

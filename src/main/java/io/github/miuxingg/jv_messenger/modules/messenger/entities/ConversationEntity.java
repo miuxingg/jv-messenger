@@ -8,7 +8,6 @@ import org.hibernate.annotations.UpdateTimestamp;
 import org.hibernate.annotations.UuidGenerator;
 
 import io.github.miuxingg.jv_messenger.modules.messenger.constants.ConversationType;
-import io.github.miuxingg.jv_messenger.modules.messenger.constants.MessageType;
 import io.github.miuxingg.jv_messenger.modules.users.UserEntity;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -26,7 +25,7 @@ public class ConversationEntity {
     @Id
     @UuidGenerator(style = UuidGenerator.Style.VERSION_7)
     private UUID id;
-    
+
     @Column(nullable = true, length = 50)
     private String name;
 
@@ -54,7 +53,8 @@ public class ConversationEntity {
     @Column(nullable = false)
     private Instant updatedAt;
 
-    protected ConversationEntity(){}
+    protected ConversationEntity() {
+    }
 
     public static ConversationEntity group(String name, UserEntity createdBy) {
         ConversationEntity conversation = new ConversationEntity();

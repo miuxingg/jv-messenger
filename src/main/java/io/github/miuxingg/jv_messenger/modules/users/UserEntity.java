@@ -27,16 +27,21 @@ public class UserEntity {
     @Column(nullable = false, length = 50)
     private String name;
 
+    // Mã màu hoặc link ảnh
+    @Column(length = 500)
+    private String avatar;
+
     @CreationTimestamp
     @Column(nullable = false, updatable = false)
     private Instant createdAt;
 
     protected UserEntity(){}
 
-    public UserEntity(String username, String password, String name){
+    public UserEntity(String username, String password, String name, String avatar){
         this.username = username;
         this.password = password;
         this.name = name;
+        this.avatar = avatar;
     }
 
     public UUID getId() {return id; }
@@ -48,6 +53,17 @@ public class UserEntity {
     }
     public String getUsername() {
         return username;
+    }
+    public String getAvatar() {
+        return avatar;
+    }
+
+    public void rename(String name) {
+        this.name = name;
+    }
+
+    public void changeAvatar(String avatar) {
+        this.avatar = avatar;
     }
 
 }

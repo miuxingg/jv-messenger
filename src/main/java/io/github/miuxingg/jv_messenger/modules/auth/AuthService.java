@@ -45,7 +45,7 @@ public class AuthService {
         if(userRepository.existsByUsername(req.username().toLowerCase().trim())){
             throw new AppException(ErrorCode.USERNAME_TAKEN);                       
         }
-        UserEntity user = userRepository.save(new UserEntity(req.username().toLowerCase().trim(), passwordEncoder.encode(req.password()), req.name().trim()));
+        UserEntity user = userRepository.save(new UserEntity(req.username().toLowerCase().trim(), passwordEncoder.encode(req.password()), req.name().trim(), req.avatar()));
         return issueTokens(user);
     }
 

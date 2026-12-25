@@ -24,7 +24,16 @@ public enum ErrorCode {
     REPLY_MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "MSG_002", "Replied message not found"),
     NOT_A_GROUP(HttpStatus.BAD_REQUEST, "MSG_003", "Conversation is not a group"),
     MESSAGE_NOT_FOUND(HttpStatus.NOT_FOUND, "MSG_004", "Message not found"),
-    NOT_MESSAGE_SENDER(HttpStatus.FORBIDDEN, "MSG_005", "Only the sender can change this message");
+    NOT_MESSAGE_SENDER(HttpStatus.FORBIDDEN, "MSG_005", "Only the sender can change this message"),
+
+    // Attachment
+    ATTACHMENT_NOT_FOUND(HttpStatus.NOT_FOUND, "FILE_001", "Attachment not found"),
+    ATTACHMENT_NOT_UPLOADED(HttpStatus.CONFLICT, "FILE_002", "File has not been uploaded, or was changed"),
+    ATTACHMENT_INVALID(HttpStatus.BAD_REQUEST, "FILE_003", "Invalid file"),
+    ATTACHMENT_TOO_LARGE(HttpStatus.CONTENT_TOO_LARGE, "FILE_004", "File is too large"),
+    ATTACHMENT_PROCESSING(HttpStatus.CONFLICT, "FILE_005", "Attachment is being processed"),
+    ATTACHMENT_NOT_USABLE(HttpStatus.CONFLICT, "FILE_006", "Attachment is not ready or already sent"),
+    STORAGE_UNAVAILABLE(HttpStatus.SERVICE_UNAVAILABLE, "FILE_007", "File storage is unavailable");
 
     private final HttpStatus status;
     private final String code;
