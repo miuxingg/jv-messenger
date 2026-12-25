@@ -8,7 +8,6 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
-import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Limit;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,7 +26,6 @@ import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationEn
 import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationMemberEntity;
 import io.github.miuxingg.jv_messenger.modules.messenger.entities.ConversationMemberId;
 import io.github.miuxingg.jv_messenger.modules.messenger.entities.MessageEntity;
-import io.github.miuxingg.jv_messenger.modules.service.dto.CreatedEvent;
 import io.github.miuxingg.jv_messenger.modules.users.UserEntity;
 import io.github.miuxingg.jv_messenger.modules.users.UserRepository;
 import io.github.miuxingg.jv_messenger.shared.exception.AppException;
@@ -41,7 +39,7 @@ public class MessageService {
     private final MessageRepository messageRepository;
     private final ConversationMemberRepository conversationMemberRepository;
     private final UserRepository userRepository;
-    private final ApplicationEventPublisher eventPublisher;
+    private final ConversationEventPublisher conversationEventPublisher;
     private final AttachmentService attachmentService;
     private final MessageMapper messageMapper;
 
@@ -86,7 +84,7 @@ public class MessageService {
         if (!Objects.equals(message.getContent(), req.content())) {
             message.edit(req.content(), Instant.now());
 
-            publishToMembers(conversationId, "message:updated", messageMapper.toResponse(message));
+            conversationEventPublisher.publishToMembers(conversationId, "message:updated", messageMapper.toResponse(message));
         }
         return messageMapper.toResponse(message);
     }
@@ -98,7 +96,7 @@ public class MessageService {
             message.delete(Instant.now());
             attachmentService.detachFromMessage(messageId);
 
-            publishToMembers(conversationId, "message:deleted", messageMapper.toResponse(message));
+            conversationEventPublisher.publishToMembers(conversationId, "message:deleted", messageMapper.toResponse(message));
         }
     }
 
@@ -128,14 +126,6 @@ public class MessageService {
             throw new AppException(ErrorCode.NOT_MESSAGE_SENDER);
         }
         return message;
-    }
-
-    // Gửi event tới mọi thành viên còn trong hội thoại
-    private void publishToMembers(UUID conversationId, String event, MessageResponse data) {
-        List<String> rooms = conversationMemberRepository.findActiveMembers(List.of(conversationId)).stream()
-                .map(m -> "user:" + m.getId().getUserId())
-                .toList();
-        eventPublisher.publishEvent(new CreatedEvent<>(rooms, event, data));
     }
 
     private void requireMember(UUID userId, UUID conversationId) {
@@ -181,7 +171,7 @@ public class MessageService {
         MessageResponse response = messageMapper.toResponse(message);
 
         // Gửi vào socket
-        publishToMembers(conversationId, "message:created", response);
+        conversationEventPublisher.publishToMembers(conversationId, "message:created", response);
         return response;
     }
 

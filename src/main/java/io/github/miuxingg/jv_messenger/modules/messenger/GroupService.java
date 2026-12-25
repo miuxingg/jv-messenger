@@ -41,6 +41,8 @@ public class GroupService {
     private final MessageRepository messageRepository;
     private final UserRepository userRepository;
     private final ConversationService conversationService;
+    private final MessageMapper messageMapper;
+    private final ConversationEventPublisher conversationEventPublisher;
 
     @Transactional
     public ConversationDetailResponse create(UUID userId, CreateGroupRequest req) {
@@ -58,6 +60,7 @@ public class GroupService {
         members.add(new ConversationMemberEntity(owner, group, MemberRole.OWNER));
         others.forEach(user -> members.add(new ConversationMemberEntity(user, group, MemberRole.MEMBER)));
         conversationMemberRepository.saveAll(members);
+        conversationEventPublisher.publishToMembers(group.getId(), "conversation:created");
 
         return conversationService.findDetail(userId, group.getId());
     }
@@ -74,6 +77,7 @@ public class GroupService {
             metadata.put("oldName", oldName);
             metadata.put("newName", group.getName());
             saveSystemMessage(actor, MessageType.GROUP_RENAMED, metadata);
+            conversationEventPublisher.publishToMembers(conversationId, "conversation:updated");
         }
         return conversationService.findDetail(userId, conversationId);
     }
@@ -103,6 +107,7 @@ public class GroupService {
         if (!added.isEmpty()) {
             List<Map<String, Object>> addedUsers = added.stream().map(GroupService::toMetadata).toList();
             saveSystemMessage(actor, MessageType.MEMBER_ADDED, Map.of("users", addedUsers));
+            conversationEventPublisher.publishToMembers(conversationId, "conversation:updated");
         }
         return conversationService.findDetail(userId, conversationId);
     }
@@ -110,8 +115,8 @@ public class GroupService {
     @Transactional
     public void leave(UUID userId, UUID conversationId) {
         ConversationMemberEntity actor = lockGroup(userId, conversationId);
+        actor.leave(); // rời trước, để người rời không nhận tin MEMBER_LEFT
         saveSystemMessage(actor, MessageType.MEMBER_LEFT, Map.of());
-        actor.leave();
 
         if (actor.getRole() == MemberRole.OWNER) {
             // Người vào sớm nhất trong số còn lại làm chủ nhóm
@@ -119,6 +124,8 @@ public class GroupService {
                     .findFirst()
                     .ifPresent(ConversationMemberEntity::promoteToOwner);
         }
+        conversationEventPublisher.publishToMembers(conversationId, "conversation:updated");
+        conversationEventPublisher.publishToUser(userId, conversationId, "conversation:left");
     }
 
     // Khóa hội thoại, rồi kiểm tra người gọi là thành viên và đây là nhóm
@@ -134,12 +141,14 @@ public class GroupService {
         return member;
     }
 
-    // Hội thoại phải đang được khóa
+    // Hội thoại phải đang được khóa. Tin cũng được gửi vào socket như tin thường
     private void saveSystemMessage(ConversationMemberEntity actor, MessageType type, Map<String, Object> metadata) {
         ConversationEntity group = actor.getConversation();
         long seq = group.nextSeq(Instant.now());
-        messageRepository.save(MessageEntity.system(group, actor.getUser(), seq, type, metadata));
+        MessageEntity message = messageRepository
+                .saveAndFlush(MessageEntity.system(group, actor.getUser(), seq, type, metadata));
         actor.markRead(seq);
+        conversationEventPublisher.publishToMembers(group.getId(), "message:created", messageMapper.toResponse(message));
     }
 
     private List<UserEntity> findUsers(Collection<UUID> ids) {
