@@ -33,9 +33,10 @@ public class RefreshTokenEntity {
     @Column(nullable = false)
     private boolean revoked = false;
 
-    protected RefreshTokenEntity(){}
+    protected RefreshTokenEntity() {
+    }
 
-    public RefreshTokenEntity(UserEntity userEntity, String tokenHash, Instant expiredAt){
+    public RefreshTokenEntity(UserEntity userEntity, String tokenHash, Instant expiredAt) {
         this.user = userEntity;
         this.tokenHash = tokenHash;
         this.expiredAt = expiredAt;
@@ -44,14 +45,27 @@ public class RefreshTokenEntity {
     public Instant getExpiredAt() {
         return expiredAt;
     }
+
     public String getId() {
         return id;
     }
+
     public String getTokenHash() {
         return tokenHash;
     }
+
     public UserEntity getUser() {
         return user;
+    }
+
+    public boolean isUsable(Instant now) {
+        return !revoked && expiredAt != null && now.isBefore(expiredAt);
+    }
+
+    public void expireBy(Instant limit) {
+        if (expiredAt == null || limit.isBefore(expiredAt)) {
+            this.expiredAt = limit;
+        }
     }
 
     public void revoke() {

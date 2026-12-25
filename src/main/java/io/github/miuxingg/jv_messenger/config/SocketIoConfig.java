@@ -32,6 +32,8 @@ public class SocketIoConfig {
         var config = new com.corundumstudio.socketio.Configuration();
         config.setPort(SOCKET_PORT);
         config.setOrigin(SOCKET_ORIGIN);
+        // Nếu không, khởi động lại khi còn client đang nối sẽ lỗi "Address already in use"
+        config.getSocketConfig().setReuseAddress(true);
         config.setJsonSupport(new JacksonJsonSupport(new JavaTimeModule()) {
             @Override
             protected void init(ObjectMapper mapper) {

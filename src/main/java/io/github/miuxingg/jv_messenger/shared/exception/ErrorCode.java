@@ -15,6 +15,7 @@ public enum ErrorCode {
     // Auth
     INVALID_CREDENTIALS(HttpStatus.UNAUTHORIZED, "AUTH_001", "Invalid username or password"),
     USERNAME_TAKEN(HttpStatus.CONFLICT, "AUTH_002", "Username already exists"),
+    INVALID_REFRESH_TOKEN(HttpStatus.UNAUTHORIZED, "AUTH_003", "Refresh token is invalid or expired"),
 
     // User
     USER_NOT_FOUND(HttpStatus.NOT_FOUND, "USER_001", "User not found"),
