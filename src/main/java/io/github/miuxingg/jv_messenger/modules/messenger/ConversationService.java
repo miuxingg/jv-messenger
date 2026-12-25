@@ -14,6 +14,7 @@ import org.springframework.transaction.annotation.Transactional;
 import io.github.miuxingg.jv_messenger.modules.messenger.constants.ConversationType;
 import io.github.miuxingg.jv_messenger.modules.messenger.dto.ConversationDetailResponse;
 import io.github.miuxingg.jv_messenger.modules.messenger.dto.ConversationPageResponse;
+import io.github.miuxingg.jv_messenger.modules.messenger.dto.ConversationReadResponse;
 import io.github.miuxingg.jv_messenger.modules.messenger.dto.ConversationResponse;
 import io.github.miuxingg.jv_messenger.modules.messenger.dto.DirectConversationResponse;
 import io.github.miuxingg.jv_messenger.modules.messenger.dto.FindConversationRequest;
@@ -36,6 +37,7 @@ public class ConversationService {
     private final MessageRepository messageRepository;
     private final UserRepository userRepository;
     private final MessageMapper messageMapper;
+    private final ConversationEventPublisher conversationEventPublisher;
 
     @Transactional(readOnly = true)
     public DirectConversationResponse findDirect(UUID userId, UUID otherUserId) {
@@ -60,8 +62,14 @@ public class ConversationService {
 
     @Transactional
     public void markRead(UUID userId, UUID conversationId, long seq) {
-        if (conversationMemberRepository.markRead(userId, conversationId, seq) == 0) {
-            throw new AppException(ErrorCode.CONVERSATION_NOT_FOUND);
+        boolean advanced = conversationMemberRepository.markRead(userId, conversationId, seq) == 1;
+        ConversationMemberEntity member = conversationMemberRepository
+                .findByIdAndLeftAtIsNull(new ConversationMemberId(userId, conversationId))
+                .orElseThrow(() -> new AppException(ErrorCode.CONVERSATION_NOT_FOUND));
+
+        if (advanced) {
+            conversationEventPublisher.publishToMembers(conversationId, "conversation:read",
+                    new ConversationReadResponse(conversationId, userId, member.getLastReadSeq()));
         }
     }
 
@@ -77,7 +85,8 @@ public class ConversationService {
         return new ConversationDetailResponse(toResponses(userId, List.of(mine)).getFirst(), members);
     }
 
-    // Tải tin cuối, file đính kèm và thành viên của mọi hội thoại trong 3 query, tránh N+1
+    // Tải tin cuối, file đính kèm và thành viên của mọi hội thoại trong 3 query,
+    // tránh N+1
     private List<ConversationResponse> toResponses(UUID userId, List<ConversationMemberEntity> mine) {
         if (mine.isEmpty()) {
             return List.of();

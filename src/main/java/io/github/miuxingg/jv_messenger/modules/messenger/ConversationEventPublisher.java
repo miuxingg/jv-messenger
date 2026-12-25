@@ -2,6 +2,7 @@ package io.github.miuxingg.jv_messenger.modules.messenger;
 
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
@@ -9,6 +10,7 @@ import org.springframework.stereotype.Component;
 import io.github.miuxingg.jv_messenger.modules.messenger.dto.ConversationEventResponse;
 import io.github.miuxingg.jv_messenger.modules.messenger.dto.TypingResponse;
 import io.github.miuxingg.jv_messenger.modules.service.dto.CreatedEvent;
+import io.github.miuxingg.jv_messenger.modules.users.dto.UserResponse;
 import lombok.RequiredArgsConstructor;
 
 /** Gửi sự kiện của hội thoại qua socket, sau khi transaction commit. */
@@ -47,6 +49,15 @@ public class ConversationEventPublisher {
         List<String> rooms = memberIds.stream().filter(id -> !id.equals(userId)).map(id -> room(id)).toList();
         eventPublisher.publishEvent(new CreatedEvent<>(rooms, "conversation:typing",
                 new TypingResponse(conversationId, userId, typing)));
+    }
+
+    // Báo cho chính user (các tab khác) và những người đang ở chung hội thoại
+    public void publishUserUpdated(UUID userId, UserResponse user) {
+        List<String> rooms = Stream
+                .concat(Stream.of(userId), conversationMemberRepository.findContactIds(userId).stream())
+                .map(id -> room(id))
+                .toList();
+        eventPublisher.publishEvent(new CreatedEvent<>(rooms, "user:updated", user));
     }
 
     private static String room(UUID userId) {

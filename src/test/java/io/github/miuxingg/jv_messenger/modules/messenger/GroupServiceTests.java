@@ -20,6 +20,8 @@ import io.github.miuxingg.jv_messenger.modules.messenger.dto.RenameGroupRequest;
 import io.github.miuxingg.jv_messenger.modules.service.dto.CreatedEvent;
 import io.github.miuxingg.jv_messenger.modules.users.UserEntity;
 import io.github.miuxingg.jv_messenger.modules.users.UserRepository;
+import io.github.miuxingg.jv_messenger.modules.users.UserService;
+import io.github.miuxingg.jv_messenger.modules.users.dto.UpdateMeRequest;
 
 @SpringBootTest
 @Transactional // rollback sau mỗi test
@@ -31,6 +33,8 @@ class GroupServiceTests {
     ConversationEventPublisher conversationEventPublisher;
     @Autowired
     UserRepository userRepository;
+    @Autowired
+    UserService userService;
     @Autowired
     ApplicationEvents events;
 
@@ -84,6 +88,18 @@ class GroupServiceTests {
         conversationEventPublisher.publishTyping(chi, groupId, true); // đã rời nhóm
 
         assertThat(sent()).containsExactly("conversation:typing -> Binh");
+    }
+
+    @Test
+    void changingAProfileNotifiesTheUserAndCurrentContactsOnce() {
+        groupService.create(an, new CreateGroupRequest("Nhóm khác", Set.of(binh)));
+        groupService.addMembers(an, groupId, new AddMembersRequest(Set.of(chi)));
+        groupService.leave(chi, groupId);
+        events.clear();
+        userService.updateMe(binh.toString(), new UpdateMeRequest("Bình Mới", null));
+        userService.updateMe(chi.toString(), new UpdateMeRequest("Chi Mới", null)); // không còn chung nhóm nào
+
+        assertThat(sent()).containsExactly("user:updated -> An,Bình Mới", "user:updated -> Chi Mới");
     }
 
     private UUID saveUser(String name) {

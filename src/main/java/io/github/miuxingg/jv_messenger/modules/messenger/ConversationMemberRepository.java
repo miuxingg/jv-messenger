@@ -43,15 +43,26 @@ public interface ConversationMemberRepository extends JpaRepository<Conversation
                         """)
         List<ConversationMemberEntity> findActiveMembers(Collection<UUID> conversationIds);
 
+        // Những người đang ở chung ít nhất một hội thoại với userId, không gồm chính userId
+        @Query("""
+                        select distinct other.id.userId from ConversationMemberEntity mine
+                        join ConversationMemberEntity other on other.id.conversationId = mine.id.conversationId
+                        where mine.id.userId = :userId and mine.leftAt is null
+                        and other.leftAt is null and other.id.userId <> :userId
+                        """)
+        List<UUID> findContactIds(UUID userId);
+
+        // Trả về 0 khi vị trí đọc không tăng, hoặc không phải thành viên
         @Modifying
         @Query(value = """
                         UPDATE conversation_members m
-                        SET last_read_seq = GREATEST(m.last_read_seq, LEAST(:seq, c.last_seq))
+                        SET last_read_seq = LEAST(:seq, c.last_seq)
                         FROM conversations c
                         WHERE c.id = m.conversation_id
                         AND m.conversation_id = :conversationId
                         AND m.user_id = :userId
                         AND m.left_at IS NULL
+                        AND m.last_read_seq < LEAST(:seq, c.last_seq)
                         """, nativeQuery = true)
         int markRead(UUID userId, UUID conversationId, long seq);
 

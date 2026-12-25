@@ -8,6 +8,7 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import io.github.miuxingg.jv_messenger.modules.messenger.ConversationEventPublisher;
 import io.github.miuxingg.jv_messenger.modules.users.dto.FindUserByPagination;
 import io.github.miuxingg.jv_messenger.modules.users.dto.UpdateMeRequest;
 import io.github.miuxingg.jv_messenger.modules.users.dto.UserResponse;
@@ -18,9 +19,11 @@ import io.github.miuxingg.jv_messenger.shared.exception.ErrorCode;
 @Service
 public class UserService {
     private final UserRepository userRepository;
+    private final ConversationEventPublisher conversationEventPublisher;
 
-    public UserService(UserRepository userRepository) {
+    public UserService(UserRepository userRepository, ConversationEventPublisher conversationEventPublisher) {
         this.userRepository = userRepository;
+        this.conversationEventPublisher = conversationEventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -47,7 +50,9 @@ public class UserService {
         if (req.avatar() != null) {
             user.changeAvatar(req.avatar());
         }
-        return UserResponse.from(user);
+        UserResponse response = UserResponse.from(user);
+        conversationEventPublisher.publishUserUpdated(user.getId(), response);
+        return response;
     }
 
 }
