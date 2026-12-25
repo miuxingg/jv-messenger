@@ -1,0 +1,57 @@
+name: jv-messenger
+
+services:
+  web:
+    build: ../jv-messenger-client
+    restart: unless-stopped
+    ports:
+      - '80:80'
+    depends_on:
+      app:
+        condition: service_healthy
+
+  app:
+    build:
+      context: .
+      target: prod
+    restart: unless-stopped
+    mem_limit: 1g
+    networks:
+      - default
+      - jv-messenger-nw
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/jv_messenger
+      SPRING_DATASOURCE_USERNAME: postgres
+      SPRING_DATASOURCE_PASSWORD: ${DB_PASSWORD:?}
+      JWT_SECRET: ${JWT_SECRET:?}
+      R2_ENDPOINT: ${R2_ENDPOINT:-}
+      R2_BUCKET: ${R2_BUCKET:-}
+      R2_ACCESS_KEY: ${R2_ACCESS_KEY:-}
+      R2_SECRET_KEY: ${R2_SECRET_KEY:-}
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    networks:
+      - jv-messenger-nw
+    environment:
+      POSTGRES_DB: jv_messenger
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?}
+    volumes:
+      - pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U postgres -d jv_messenger']
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
+networks:
+  jv-messenger-nw:
+    internal: true
+
+volumes:
+  pg_data:
