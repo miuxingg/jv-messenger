@@ -7,6 +7,7 @@ import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Component;
 
 import io.github.miuxingg.jv_messenger.modules.messenger.dto.ConversationEventResponse;
+import io.github.miuxingg.jv_messenger.modules.messenger.dto.TypingResponse;
 import io.github.miuxingg.jv_messenger.modules.service.dto.CreatedEvent;
 import lombok.RequiredArgsConstructor;
 
@@ -33,6 +34,19 @@ public class ConversationEventPublisher {
     public void publishToUser(UUID userId, UUID conversationId, String event) {
         eventPublisher.publishEvent(
                 new CreatedEvent<>(List.of(room(userId)), event, new ConversationEventResponse(conversationId)));
+    }
+
+    // Báo cho các thành viên khác; người gửi không còn trong hội thoại thì bỏ qua
+    public void publishTyping(UUID userId, UUID conversationId, boolean typing) {
+        List<UUID> memberIds = conversationMemberRepository.findActiveMembers(List.of(conversationId)).stream()
+                .map(m -> m.getId().getUserId())
+                .toList();
+        if (!memberIds.contains(userId)) {
+            return;
+        }
+        List<String> rooms = memberIds.stream().filter(id -> !id.equals(userId)).map(id -> room(id)).toList();
+        eventPublisher.publishEvent(new CreatedEvent<>(rooms, "conversation:typing",
+                new TypingResponse(conversationId, userId, typing)));
     }
 
     private static String room(UUID userId) {

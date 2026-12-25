@@ -47,8 +47,9 @@ public class SocketIoConfig {
         server.addNamespace("").addAuthTokenListener((auth, client) -> {
             if (auth instanceof Map<?, ?> map && map.get("token") instanceof String token) {
                 try {
-                    String userId = jwtService.validate(token).getSubject();
-                    if (userRepository.existsById(UUID.fromString(userId))) {
+                    UUID userId = UUID.fromString(jwtService.validate(token).getSubject());
+                    if (userRepository.existsById(userId)) {
+                        client.set("userId", userId); // để biết ai gửi event lên
                         client.joinRoom("user:" + userId);
                         client.joinRoom("authenticated"); // room chung để gửi tất cả
                         return AuthTokenResult.AuthTokenResultSuccess;

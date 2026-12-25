@@ -28,6 +28,8 @@ class GroupServiceTests {
     @Autowired
     GroupService groupService;
     @Autowired
+    ConversationEventPublisher conversationEventPublisher;
+    @Autowired
     UserRepository userRepository;
     @Autowired
     ApplicationEvents events;
@@ -71,6 +73,17 @@ class GroupServiceTests {
 
         assertThat(sent()).containsExactly(
                 "message:created -> Binh", "conversation:updated -> Binh", "conversation:left -> An");
+    }
+
+    @Test
+    void typingNotifiesOnlyTheOtherActiveMembers() {
+        groupService.addMembers(an, groupId, new AddMembersRequest(Set.of(chi)));
+        groupService.leave(chi, groupId);
+        events.clear();
+        conversationEventPublisher.publishTyping(an, groupId, true);
+        conversationEventPublisher.publishTyping(chi, groupId, true); // đã rời nhóm
+
+        assertThat(sent()).containsExactly("conversation:typing -> Binh");
     }
 
     private UUID saveUser(String name) {
